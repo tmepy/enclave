@@ -1,0 +1,10 @@
+# Build output
+.build/
+build.noindex/
+build/
+*.dmg
+.swiftpm/
+DerivedData/
+
+# macOS
+.DS_Store
