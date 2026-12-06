@@ -7,7 +7,7 @@
 **Disposable sandboxes and persistent virtual machines for macOS and Linux on Apple Silicon.**<br>
 A native macOS app, a `sandbox` command line tool, and an MCP server that lets AI coding agents spin up VMs for you.
 
-[![Download DMG](https://img.shields.io/badge/Download-Enclave.dmg-2563eb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tmepy/enclave/releases/latest/download/Enclave.dmg)
+[![Download DMG](https://img.shields.io/badge/Download-Enclave.dmg-2563eb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tmepy/enclave/releases/download/v0.2.0/Enclave.dmg)
 
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
@@ -102,7 +102,7 @@ Real disk usage (not the inflated per-VM sizes), cache pruning, and leftover cle
 
 ## Install
 
-1. **[Download Enclave.dmg](https://github.com/tmepy/enclave/releases/latest/download/Enclave.dmg)** and drag Enclave to **Applications**.
+1. **[Download Enclave.dmg](https://github.com/tmepy/enclave/releases/download/v0.2.0/Enclave.dmg)** and drag Enclave to **Applications**.
 2. Enclave isn't notarized yet, so macOS blocks it the first time. Clear the quarantine flag once:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Enclave.app
