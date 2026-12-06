@@ -9,6 +9,8 @@ A native macOS app, a `sandbox` command line tool, and an MCP server that lets A
 
 [![Download DMG](https://img.shields.io/badge/Download-Enclave.dmg-2563eb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tmepy/enclave/releases/latest/download/Enclave.dmg)
 
+![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-000000?logo=apple&logoColor=white)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
@@ -21,6 +23,9 @@ A native macOS app, a `sandbox` command line tool, and an MCP server that lets A
 </div>
 
 ---
+
+> [!WARNING]
+> **Enclave is in alpha.** It hasn't been fully tested and isn't stable yet. Expect bugs: VMs may fail to start or clean up, and features and settings may change between versions. Don't keep important data only inside Enclave VMs. Please [report issues](https://github.com/tmepy/enclave/issues).
 
 <p align="center">
   <img src="docs/screenshots/sandboxes.png" alt="Enclave sandbox launcher" width="900">
@@ -290,6 +295,15 @@ Enclave is under active development. Coming next:
 - 📊 **Agent activity view** in the app: live jobs and logs for what connected agents are doing.
 - 🌍 **Per-sandbox firewall rules** (allow-lists of domains or CIDRs) on top of Softnet.
 - 🖼️ **Desktop Linux images** with a graphical session ready out of the box.
+
+## License
+
+Enclave is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+- ✅ Free to use, study, modify and share for **personal**, hobby, research and educational use, and by non-profits, schools and government bodies.
+- ❌ **Commercial use is not allowed** under this licence. For commercial licensing, open an issue to get in touch.
+
+Enclave drives [Tart](https://github.com/openai/tart) and [Softnet](https://github.com/openai/softnet), which you install separately and which have their own licences.
 
 ## Acknowledgements
 

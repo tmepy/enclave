@@ -92,11 +92,29 @@ struct MenuBarContent: View {
     }
 }
 
+/// Shown once per app version until the user acknowledges it.
+enum AlphaNotice {
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
+    static var key: String { "alphaNoticeAcknowledged-\(version)" }
+    static var shouldShow: Bool {
+        ProcessInfo.processInfo.environment["ENCLAVE_SNAPSHOT"] == nil && !UserDefaults.standard.bool(forKey: key)
+    }
+    static func acknowledge() { UserDefaults.standard.set(true, forKey: key) }
+    static let issuesURL = URL(string: "https://github.com/tmepy/enclave/issues")!
+}
+
 struct RootView: View {
     @EnvironmentObject var m: AppModel
+    @State private var showAlpha = AlphaNotice.shouldShow
     var body: some View {
         Group {
             if m.showOnboarding { OnboardingView() } else { MainView() }
+        }
+        .alert("Enclave is in alpha", isPresented: $showAlpha) {
+            Button("I Understand") { AlphaNotice.acknowledge() }
+            Button("Report an Issue") { AlphaNotice.acknowledge(); NSWorkspace.shared.open(AlphaNotice.issuesURL) }
+        } message: {
+            Text("This is an early version (\(AlphaNotice.version)) that hasn't been fully tested and isn't stable yet. Expect bugs: VMs may fail to start or clean up, and features and settings may change between versions.\n\nDon't keep important data only inside Enclave VMs, and back up anything you can't lose.")
         }
         .alert("Something went wrong", isPresented: Binding(get: { m.alert != nil }, set: { if !$0 { m.alert = nil } })) {
             Button("OK") { m.alert = nil }
@@ -231,6 +249,11 @@ struct EngineStatus: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("ALPHA").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.orange.opacity(0.2), in: Capsule()).foregroundStyle(.orange)
+                Text("Enclave \(AlphaNotice.version) · not fully tested").font(.caption2).foregroundStyle(.secondary)
+            }
             HStack(spacing: 8) {
                 Circle().fill(m.tart == nil ? .red : .green).frame(width: 8, height: 8)
                 Text(m.tart == nil ? "tart not installed" : "tart \(m.tartVersion)").font(.caption)

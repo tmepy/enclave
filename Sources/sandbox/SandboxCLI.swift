@@ -7,6 +7,7 @@ import EnclaveCore
 
 let help = """
 sandbox — disposable & persistent macOS VMs (Enclave CLI)
+ALPHA: not fully tested or stable yet. Report issues at https://github.com/tmepy/enclave/issues
 
 DISPOSABLE SANDBOX (deleted completely when it shuts down)
   sandbox [run] [options]
