@@ -3,11 +3,15 @@
 # (the .noindex suffix keeps Spotlight from listing a second copy of the app).
 #   scripts/build-app.sh            build only
 #   scripts/build-app.sh --install  also copy to ~/Applications
+#   SIGN_ID=- scripts/build-app.sh  ad-hoc signature (for public releases: a
+#                                   personal-team certificate embeds its Apple ID email)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --product Enclave
-swift build -c release --product sandbox
+# Don't embed this checkout's absolute path (user name, folders) in the binaries.
+PREFIX_MAP=(-Xswiftc -file-prefix-map -Xswiftc "$PWD=.")
+swift build -c release "${PREFIX_MAP[@]}" --product Enclave
+swift build -c release "${PREFIX_MAP[@]}" --product sandbox
 BIN="$(swift build -c release --show-bin-path)"
 
 APP="build.noindex/Enclave.app"
@@ -15,6 +19,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/Enclave" "$APP/Contents/MacOS/Enclave"
 cp "$BIN/sandbox" "$APP/Contents/Helpers/sandbox"
+# Drop debug symbol entries (they carry the build directory path).
+strip -S "$APP/Contents/MacOS/Enclave" "$APP/Contents/Helpers/sandbox"
 
 VERSION="0.2.1"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -45,7 +51,7 @@ fi
 # privacy permissions survive rebuilds. Falls back to ad-hoc if it's missing.
 # No App Sandbox: Enclave must launch tart.
 SIGN_ID="${SIGN_ID:-Apple Development}"
-if ! security find-identity -v -p codesigning | grep -q "$SIGN_ID"; then
+if [[ "$SIGN_ID" != "-" ]] && ! security find-identity -v -p codesigning | grep -qF -- "$SIGN_ID"; then
   echo "warning: no '$SIGN_ID' identity found; falling back to ad-hoc signing" >&2
   SIGN_ID="-"
 fi

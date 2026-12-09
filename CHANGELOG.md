@@ -18,7 +18,8 @@
 - The Internet-only description no longer says the gateway stays reachable. The sandbox status line no longer says "mount folders" when it's only setting up DNS.
 
 ### Changed
-- Release builds are signed with an Apple Development certificate when one is available, and fall back to ad-hoc signing otherwise.
+- Local builds are signed with an Apple Development certificate when one is available, so macOS keeps permissions across rebuilds. They fall back to ad-hoc signing otherwise. Public releases are ad-hoc signed (`SIGN_ID=- scripts/build-app.sh`), because a personal-team certificate doesn't satisfy Gatekeeper anyway.
+- Release binaries no longer embed the build machine's directory paths (`-file-prefix-map`, `strip -S`).
 
 ## 0.2.0 — 2026-12-06
 
