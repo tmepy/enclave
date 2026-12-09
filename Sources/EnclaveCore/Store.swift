@@ -161,7 +161,17 @@ public struct LiveSession: Codable, Hashable, Identifiable, Sendable {
     public var expires: Date?
     /// Who asked for it, e.g. "agent: run tests on Ubuntu".
     public var label: String?
+    /// Network mode it was started with (nil for sessions saved by older versions).
+    public var network: NetworkMode?
     public var id: String { vmName }
+    /// Started through the MCP server by an AI agent.
+    public var createdByAgent: Bool { label?.hasPrefix("agent") == true }
+    /// The agent's stated purpose, without the "agent: " prefix.
+    public var purpose: String? {
+        guard let l = label else { return nil }
+        let p = l.hasPrefix("agent: ") ? String(l.dropFirst(7)) : l
+        return p.isEmpty ? nil : p
+    }
 }
 
 /// What AI agents connected through the MCP server may do.
@@ -244,6 +254,10 @@ public struct EnclaveState: Codable, Sendable {
 
     public func base(_ name: String) -> BaseImage? { bases.first { $0.name == name } }
     public func vm(_ name: String) -> PersistentVM? { persistent.first { $0.name == name } }
+    /// A sandbox, VM or base image an AI agent created through the MCP server.
+    public func isAgentCreated(_ name: String) -> Bool {
+        agentCreated.contains(name) || sessions.contains { $0.vmName == name && $0.createdByAgent }
+    }
     public func isManaged(_ name: String) -> Bool {
         base(name) != nil || vm(name) != nil || sessions.contains { $0.vmName == name }
     }

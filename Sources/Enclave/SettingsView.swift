@@ -74,6 +74,12 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if !Notifier.available {
                         Text("Notifications only work when running from Enclave.app.").font(.caption).foregroundStyle(.orange)
+                    } else if m.state.notifications && !m.notificationsAllowed {
+                        HStack {
+                            Label("macOS has notifications turned off for Enclave, so none will appear.", systemImage: "bell.slash")
+                                .font(.caption).foregroundStyle(.orange)
+                            Button("Open Notification Settings…") { NSWorkspace.shared.open(Notifier.settingsURL) }.controlSize(.small)
+                        }
                     }
                 }
 

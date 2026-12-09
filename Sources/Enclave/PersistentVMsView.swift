@@ -20,7 +20,10 @@ struct PersistentVMsView: View {
                         HStack {
                             Image(systemName: v.guest.icon).frame(width: 18)
                             VStack(alignment: .leading) {
-                                Text(v.name).font(.headline)
+                                HStack(spacing: 6) {
+                                    Text(v.name).font(.headline)
+                                    if m.state.isAgentCreated(v.name) { AgentTag() }
+                                }
                                 Text("\(v.shares.filter(\.enabled).count) shared folder(s)").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

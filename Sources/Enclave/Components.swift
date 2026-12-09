@@ -56,6 +56,19 @@ struct Tag: View {
     }
 }
 
+/// Marks sandboxes, VMs and base images an AI agent created through the MCP server.
+struct AgentTag: View {
+    var body: some View {
+        Label("AI AGENT", systemImage: "sparkles")
+            .labelStyle(.titleAndIcon)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(Color.purple.opacity(0.15), in: Capsule())
+            .foregroundStyle(Color.purple)
+            .help("Created by an AI agent through Enclave's MCP server")
+    }
+}
+
 struct EmptyState: View {
     let icon: String, title: String, message: String
     var body: some View {

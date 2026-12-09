@@ -218,6 +218,12 @@ final class MCPServer: @unchecked Sendable {
 
     func markAgentCreated(_ name: String) { Store.mutate { if !$0.agentCreated.contains(name) { $0.agentCreated.append(name) } } }
     func unmarkAgentCreated(_ name: String) { Store.mutate { $0.agentCreated.removeAll { $0 == name } } }
+    /// Mark *before* creating, so the app never sees the new VM without its
+    /// agent tag (it would announce and show it as the user's own). Undone on failure.
+    func asAgentCreated(_ name: String, _ body: () throws -> Void) throws {
+        markAgentCreated(name)
+        do { try body() } catch { unmarkAgentCreated(name); throw error }
+    }
     func isAgentItem(_ name: String) -> Bool {
         let s = Store.read()
         if s.agentCreated.contains(name) { return true }
@@ -695,8 +701,9 @@ final class MCPServer: @unchecked Sendable {
         let start = a["start"] as? Bool ?? false
         let t = tart
         return runJob("Create VM \(name) from \(source)", wait: a["wait"] as? Bool ?? true, progressToken: token) { [self] job in
-            try Manager.createVM(name: name, from: source, tart: t, settings: settings) { pr, l in job.update(pr, l) }
-            markAgentCreated(name)
+            try asAgentCreated(name) {
+                try Manager.createVM(name: name, from: source, tart: t, settings: settings) { pr, l in job.update(pr, l) }
+            }
             try Manager.updateVM(name) { $0.network = net; $0.shares = shares; $0.clipboard = false }
             var msg = "Created persistent VM \(name) from \(source) (network \(net.cliName))."
             if start { msg += "\n" + (try toolStartVM(["name": name, "window": a["window"] ?? false])) }
@@ -796,8 +803,9 @@ final class MCPServer: @unchecked Sendable {
         let def = a["make_default"] as? Bool ?? false
         let t = tart
         return runJob("Base image \(name) from \(from)", wait: a["wait"] as? Bool ?? false, progressToken: token) { [self] job in
-            try Manager.createBase(name: name, from: from, tart: t, makeDefault: def) { pr, l in job.update(pr, l) }
-            markAgentCreated(name)
+            try asAgentCreated(name) {
+                try Manager.createBase(name: name, from: from, tart: t, makeDefault: def) { pr, l in job.update(pr, l) }
+            }
             let os = Store.read().base(name)?.guest.title ?? "?"
             return "Base image \(name) (\(os)) is ready" + (def ? " and is now the default." : ".")
         }
@@ -819,8 +827,7 @@ final class MCPServer: @unchecked Sendable {
             let target: String
             if let n = newName {
                 job.update(0.02, "Cloning \(base) → \(n)")
-                try Manager.createBase(name: n, from: base, tart: t, makeDefault: false)
-                markAgentCreated(n)
+                try asAgentCreated(n) { try Manager.createBase(name: n, from: base, tart: t, makeDefault: false) }
                 target = n
             } else {
                 if Manager.pendingEdits(tart: t).contains(where: { $0.base == base }) {

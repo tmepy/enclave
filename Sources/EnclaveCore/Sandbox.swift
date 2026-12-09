@@ -266,7 +266,8 @@ public final class SandboxRunner: @unchecked Sendable {
         let expires = request.ttlMinutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
         Store.mutate { $0.sessions.append(LiveSession(vmName: vmName, kind: .sandbox, base: request.base,
                                                       ownerPID: getpid(), staging: staging?.path,
-                                                      expires: expires, label: request.label)) }
+                                                      expires: expires, label: request.label,
+                                                      network: request.network)) }
         do {
             onEvent(.status("Cloning \(request.base) → \(vmName)"))
             try tart.clone(request.base, vmName)

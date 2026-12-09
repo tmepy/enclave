@@ -99,6 +99,7 @@ struct BaseImagesView: View {
                     HStack {
                         Text(b.name).font(.title3.bold())
                         if isDefault { Tag(text: "DEFAULT") }
+                        if m.state.isAgentCreated(b.name) { AgentTag() }
                         if vm == nil { Tag(text: "MISSING", color: .red) }
                         if editing { Tag(text: "EDITING", color: .orange) }
                     }

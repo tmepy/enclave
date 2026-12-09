@@ -24,6 +24,7 @@ struct SandboxesView: View {
     var bases: [BaseImage] { os.map { m.state.bases(for: $0) } ?? m.state.bases }
     var guest: GuestOS { os ?? m.guest(of: base) }
     var live: [LiveSandbox] { m.sandboxes.filter { os == nil || $0.runner.guest == os } }
+    var external: [LiveSession] { m.externalSandboxes.filter { os == nil || m.guest(of: $0.base) == os } }
     var macLimitHit: Bool { guest == .macOS && m.runningMacCount >= 2 }
 
     var title: String { os.map { "\($0.title) Sandboxes" } ?? "Sandboxes" }
@@ -40,10 +41,11 @@ struct SandboxesView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: title, subtitle: subtitle)
 
-                if !live.isEmpty {
+                if !live.isEmpty || !external.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Running").font(.title3.bold())
                         ForEach(live) { LiveSandboxRow(s: $0) }
+                        ForEach(external) { ExternalSandboxRow(s: $0) }
                     }
                 }
 
@@ -240,6 +242,53 @@ struct SandboxesView: View {
         r.graphics = showWindow
         m.requestLaunch(r)
         if m.pendingLaunch == nil { send = [] }   // keep the list if the Softnet prompt is still open
+    }
+}
+
+/// A sandbox started outside this app: by an AI agent through the MCP
+/// server, or from the `sandbox` CLI.
+struct ExternalSandboxRow: View {
+    @EnvironmentObject var m: AppModel
+    let s: LiveSession
+    @State private var confirmStop = false
+
+    var running: Bool { m.vm(s.vmName)?.running == true }
+    var details: String {
+        var parts = ["from \(s.base)"]
+        if let n = s.network { parts.append(n.title) }
+        if let e = s.expires { parts.append("auto-destroys \(e.formatted(date: .omitted, time: .shortened))") }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        Card {
+            HStack(spacing: 12) {
+                Image(systemName: m.guest(of: s.base).icon).font(.title2).foregroundStyle(.tint).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(s.vmName).font(.headline)
+                        if s.createdByAgent { AgentTag() } else { Tag(text: "CLI", color: .secondary) }
+                    }
+                    if s.createdByAgent, let p = s.purpose {
+                        Text("“\(p)”").font(.callout).lineLimit(1).truncationMode(.tail)
+                    }
+                    Text(details).font(.caption).foregroundStyle(.secondary)
+                }
+                StatePill(running: running, label: running ? "Running" : "Stopping")
+                Spacer()
+                Button { m.openTerminal(s.vmName) } label: { Label("Open in Terminal", systemImage: "apple.terminal") }
+                    .disabled(!running)
+                    .help("Opens a shell inside the sandbox as admin, without logging in")
+                Button(role: .destructive) { confirmStop = true } label: { Label("Shut Down & Destroy", systemImage: "trash") }
+                    .buttonStyle(.borderedProminent).tint(.red).disabled(!running)
+            }
+        }
+        .confirmationDialog("Shut down and destroy \(s.vmName)?", isPresented: $confirmStop) {
+            Button("Shut Down & Destroy", role: .destructive) { m.stopExternalSandbox(s) }
+        } message: {
+            Text(s.createdByAgent ? "An AI agent created this sandbox and may still be using it. Everything inside it is deleted."
+                                  : "Everything inside it is deleted.")
+        }
     }
 }
 

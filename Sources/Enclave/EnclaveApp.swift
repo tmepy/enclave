@@ -81,6 +81,14 @@ struct MenuBarContent: View {
                 Button("Destroy \(s.vmName.isEmpty ? "sandbox" : s.vmName)") { m.destroySandbox(s) }
             }
         }
+        let agentBoxes = m.externalSandboxes.filter { $0.createdByAgent && m.vm($0.vmName)?.running == true }
+        if !agentBoxes.isEmpty {
+            Divider()
+            Text("Created by AI agents")
+            ForEach(agentBoxes) { s in
+                Button("Destroy \(s.vmName)" + (s.purpose.map { " (\($0))" } ?? "")) { m.stopExternalSandbox(s) }
+            }
+        }
         let running = m.state.persistent.filter { m.vm($0.name)?.running == true }
         if !running.isEmpty {
             Divider()
@@ -88,6 +96,7 @@ struct MenuBarContent: View {
         }
         Divider()
         Button("Open Enclave") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+            .onAppear { let open = openWindow; m.openMainWindow = { open(id: "main") } }
         Button("Quit") { NSApp.terminate(nil) }
     }
 }
@@ -105,11 +114,13 @@ enum AlphaNotice {
 
 struct RootView: View {
     @EnvironmentObject var m: AppModel
+    @Environment(\.openWindow) private var openWindow
     @State private var showAlpha = AlphaNotice.shouldShow
     var body: some View {
         Group {
             if m.showOnboarding { OnboardingView() } else { MainView() }
         }
+        .onAppear { let open = openWindow; m.openMainWindow = { open(id: "main") } }
         .alert("Enclave is in alpha", isPresented: $showAlpha) {
             Button("I Understand") { AlphaNotice.acknowledge() }
             Button("Report an Issue") { AlphaNotice.acknowledge(); NSWorkspace.shared.open(AlphaNotice.issuesURL) }

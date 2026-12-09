@@ -183,6 +183,33 @@ final class AppModel: ObservableObject {
     func vm(_ name: String) -> TartVM? { vms.first { $0.name == name && $0.isLocal } }
     var localVMs: [TartVM] { vms.filter(\.isLocal) }
     var runningMacCount: Int { localVMs.filter { $0.running && (configs[$0.name]?.isMacOS ?? true) }.count }
+    /// Sandboxes this app didn't start: made by AI agents (MCP) or the
+    /// `sandbox` CLI. Shown and manageable in the app; their owner process
+    /// destroys them once they stop (or the reaper does, if it's gone).
+    var externalSandboxes: [LiveSession] {
+        let mine = Set(sandboxes.map(\.vmName))
+        return state.sessions
+            .filter { $0.kind == .sandbox && !mine.contains($0.vmName) && vm($0.vmName) != nil }
+            .sorted { $0.started > $1.started }
+    }
+
+    /// Set by a view: SwiftUI's openWindow is only available from the environment.
+    var openMainWindow: (() -> Void)?
+
+    func showMainWindow() {
+        if let w = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindow?()
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func stopExternalSandbox(_ s: LiveSession) {
+        guard let tart else { return }
+        job("Shut down \(s.vmName)") { _ in tart.stop(s.vmName, timeout: 30) }
+    }
+
     var pendingEdits: [LiveSession] {
         state.sessions.filter { $0.kind == .baseEdit && vm($0.vmName) != nil }
     }
@@ -191,6 +218,7 @@ final class AppModel: ObservableObject {
     func refresh() {
         guard let tart, !refreshing else { return }
         refreshing = true
+        Notifier.refreshAuthorization()   // picks up changes made in System Settings
         let known = configs
         Task.detached {
             let vms = (try? tart.list()) ?? []
@@ -203,6 +231,7 @@ final class AppModel: ObservableObject {
                 let m = AppModel.shared
                 m.notifyChanges(old: m.lastSeen, new: vms, state: st)
                 m.lastSeen = vms
+                m.lastState = st
                 m.vms = vms; m.configs = finalCfgs; m.state = st; m.refreshing = false
                 if st.baseMode == .single, m.section == .macSandboxes || m.section == .linuxSandboxes { m.section = .sandboxes }
                 if st.baseMode == .perOS, m.section == .sandboxes { m.section = .macSandboxes }
@@ -215,6 +244,11 @@ final class AppModel: ObservableObject {
     // MARK: notifications
 
     private var lastSeen: [TartVM]?
+    /// State from the previous refresh: a destroyed sandbox's session (and
+    /// its agent label) is already gone from the current one.
+    private var lastState: EnclaveState?
+    /// False when macOS has notifications turned off for Enclave.
+    @Published var notificationsAllowed = true
 
     /// Diff consecutive `tart list` snapshots, so changes made from the CLI
     /// (or anywhere else) are announced too while the app is running.
@@ -224,19 +258,24 @@ final class AppModel: ObservableObject {
         let before = Dictionary(old.filter(\.isLocal).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         let after = Dictionary(new.filter(\.isLocal).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         for (n, _) in after where before[n] == nil && !noisy(n) {
+            let agent = st.isAgentCreated(n)
             if VMNames.isDisposable(n) {
-                let base = st.sessions.first { $0.vmName == n }?.base
-                Notifier.post("Sandbox created", "\(n)" + (base.map { " from \($0)" } ?? ""))
+                let sess = st.sessions.first { $0.vmName == n }
+                var body = n + (sess.map { " from \($0.base)" } ?? "")
+                if let net = sess?.network { body += " · \(net.title)" }
+                if agent, let p = sess?.purpose { body += "\n“\(p)”" }
+                if agent, let e = sess?.expires { body += "\nAuto-destroys at \(e.formatted(date: .omitted, time: .shortened))" }
+                Notifier.post(agent ? "AI agent created a sandbox" : "Sandbox created", body,
+                              section: sandboxSection(for: sess.map { guest(of: $0.base) } ?? .macOS))
             } else if let b = st.base(n) {
-                Notifier.post("Base image created", "\(n) (\(b.guest.title))")
-            } else if st.vm(n) != nil {
-                Notifier.post("VM created", n)
+                Notifier.post(agent ? "AI agent created a base image" : "Base image created", "\(n) (\(b.guest.title))", section: .bases)
             } else {
-                Notifier.post("VM created", n)
+                Notifier.post(agent ? "AI agent created a VM" : "VM created", n, section: st.vm(n) != nil ? .persistent : nil)
             }
         }
         for (n, _) in before where after[n] == nil && !noisy(n) {
-            Notifier.post(VMNames.isDisposable(n) ? "Sandbox destroyed" : "VM deleted",
+            let agent = (lastState ?? st).isAgentCreated(n)
+            Notifier.post(VMNames.isDisposable(n) ? (agent ? "AI agent's sandbox destroyed" : "Sandbox destroyed") : "VM deleted",
                           VMNames.isDisposable(n) ? "\(n) and everything in it is gone." : n)
         }
         for (n, v) in after where !VMNames.isDisposable(n) && !noisy(n) {
