@@ -374,9 +374,9 @@ func vmCmd(_ a: inout Args) {
             if let v = Store.read().vm(n) { ensureSoftnet(v.network) }
             let p = try Manager.startVM(n, tart: tart, graphics: !headless)
             say("Started \(n).")
-            if let v = Store.read().vm(n), v.guest == .linux, v.shares.contains(where: \.enabled) {
-                say("Mounting shared folders at /mnt/shared…")
-                do { try Manager.mountSharesAfterBoot(n, tart: tart, process: p); say("Mounted.") } catch { say("! \(error)") }
+            if let v = Store.read().vm(n), (v.guest == .linux && v.shares.contains(where: \.enabled)) || v.network == .softnet {
+                say("Waiting for the guest agent (DNS / shared folders)…")
+                do { try Manager.mountSharesAfterBoot(n, tart: tart, process: p); say("Ready.") } catch { say("! \(error)") }
             }
             if wait { signal(SIGINT, SIG_IGN); p.waitUntilExit(); say("\(n) stopped.") }
         case "stop":

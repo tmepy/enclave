@@ -49,7 +49,7 @@ public enum NetworkMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
     public var detail: String {
         switch self {
-        case .softnet: return "Can reach the internet. Your home network and other VMs are blocked. Only the VM gateway on this Mac stays reachable."
+        case .softnet: return "Can reach the internet. Your home network, other VMs and this Mac (including the VM gateway) are blocked. DNS uses public resolvers."
         case .offline: return "No network at all. Nothing gets in or out."
         case .nat: return "The internet, your home network (router, printers, NAS) and any service on this Mac listening on all interfaces."
         }
@@ -57,7 +57,12 @@ public enum NetworkMode: String, Codable, CaseIterable, Identifiable, Sendable {
     public var tartArgs: [String] {
         switch self {
         case .nat: return []
-        case .softnet: return ["--net-softnet"]
+        // Plain --net-softnet blocks private ranges but leaves the vmnet
+        // gateway reachable, and the gateway is this Mac's bridge interface:
+        // every host service listening on *:port would be exposed to the
+        // guest. Block it outright. The gateway serves no DNS, so guests get
+        // public resolvers after boot (Transfer.usePublicDNS). DHCP still works.
+        case .softnet: return ["--net-softnet", "--net-softnet-block=@host"]
         case .offline: return ["--net-softnet", "--net-softnet-block=0.0.0.0/0"]
         }
     }

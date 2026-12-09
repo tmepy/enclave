@@ -419,7 +419,7 @@ final class AppModel: ObservableObject {
             let p = try Manager.startVM(name, tart: tart, graphics: graphics)
             flash("Starting \(name)…")
             if terminal { openTerminal(name) }
-            if state.vm(name)?.guest == .linux {
+            if let v = state.vm(name), v.guest == .linux || v.network == .softnet {
                 Task.detached {
                     do { try Manager.mountSharesAfterBoot(name, tart: tart, process: p) }
                     catch { await MainActor.run { AppModel.shared.fail(error) } }

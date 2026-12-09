@@ -843,7 +843,13 @@ final class MCPServer: @unchecked Sendable {
             guard Transfer.waitForAgent(target, tart: t, timeout: 300, alive: { proc.isRunning }) else {
                 cleanupFailure(); throw ToolError("\(target) booted without a guest agent; can't run commands. Nothing was changed.")
             }
+            let isMac = guestOS(target) == .macOS
             var log = ""
+            if net == .softnet {
+                // Temporary: restored below so the saved base keeps its own DNS settings.
+                do { try Transfer.usePublicDNS(target, tart: t, guestIsMac: isMac) }
+                catch { log += "\nWarning: \(error)" }
+            }
             for (i, c) in cmds.enumerated() {
                 job.update(0.1 + 0.8 * Double(i) / Double(cmds.count), "Step \(i + 1)/\(cmds.count): \(c.prefix(60))")
                 let r = try exec(target, c, root: a["as_root"] as? Bool ?? false, timeout: perCmd)
@@ -854,6 +860,10 @@ final class MCPServer: @unchecked Sendable {
                 }
             }
             job.update(0.92, "Shutting down cleanly")
+            if net == .softnet {
+                do { try Transfer.restoreDNS(target, tart: t, guestIsMac: isMac) }
+                catch { cleanupFailure(); throw ToolError("All steps succeeded, but \(error), so nothing was saved (the copy was discarded).\n" + log) }
+            }
             _ = try? exec(target, "sync", timeout: 60)
             t.stop(target, timeout: 60); proc.waitUntilExit()
             if let n = newName {

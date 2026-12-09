@@ -162,14 +162,21 @@ public enum Manager {
                                  logURL: Paths.logs.appendingPathComponent("\(name).log"), detached: true)
     }
 
-    /// Linux guests don't auto-mount virtiofs: wait for the agent and mount
-    /// the VM's folders at /mnt/shared. Blocks; call off the main thread.
+    /// Post-boot setup for a persistent VM: public DNS for Internet-only
+    /// (the blocked gateway serves none), and Linux guests don't auto-mount
+    /// virtiofs, so mount the VM's folders at /mnt/shared. Blocks; call off
+    /// the main thread.
     public static func mountSharesAfterBoot(_ name: String, tart: Tart, process: Process?) throws {
-        guard let vm = Store.read().vm(name), vm.guest == .linux, vm.shares.contains(where: \.enabled) else { return }
+        guard let vm = Store.read().vm(name) else { return }
+        let dns = vm.network == .softnet
+        let mount = vm.guest == .linux && vm.shares.contains(where: \.enabled)
+        guard dns || mount else { return }
         guard Transfer.waitForAgent(name, tart: tart, timeout: 240, alive: { process?.isRunning ?? tart.isRunning(name) }) else {
-            throw EnclaveError("\(name): guest agent not reachable; mount manually with sudo mount -t virtiofs com.apple.virtio-fs.automount /mnt/shared")
+            throw EnclaveError(mount ? "\(name): guest agent not reachable; mount manually with sudo mount -t virtiofs com.apple.virtio-fs.automount /mnt/shared"
+                                     : "\(name): guest agent not reachable; DNS not configured (internet works by IP only)")
         }
-        try Transfer.mountLinuxShares(name, tart: tart)
+        if dns { try Transfer.usePublicDNS(name, tart: tart, guestIsMac: vm.guest == .macOS) }
+        if mount { try Transfer.mountLinuxShares(name, tart: tart) }
     }
 
     public static func deleteVM(_ name: String, tart: Tart) throws {

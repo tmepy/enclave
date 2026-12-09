@@ -16,7 +16,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/Enclave" "$APP/Contents/MacOS/Enclave"
 cp "$BIN/sandbox" "$APP/Contents/Helpers/sandbox"
 
-VERSION="0.2.0"
+VERSION="0.2.1"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -41,9 +41,16 @@ if swift scripts/make-icon.swift build.noindex/AppIcon.iconset >/dev/null 2>&1; 
   iconutil -c icns build.noindex/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns" || true
 fi
 
-# Ad-hoc sign. No App Sandbox: Enclave must launch tart.
-codesign --force --sign - "$APP/Contents/Helpers/sandbox"
-codesign --force --sign - "$APP"
+# Sign with the Apple Development certificate (Personal Team 4SW6BXP9GS) so macOS
+# privacy permissions survive rebuilds. Falls back to ad-hoc if it's missing.
+# No App Sandbox: Enclave must launch tart.
+SIGN_ID="${SIGN_ID:-Apple Development}"
+if ! security find-identity -v -p codesigning | grep -q "$SIGN_ID"; then
+  echo "warning: no '$SIGN_ID' identity found; falling back to ad-hoc signing" >&2
+  SIGN_ID="-"
+fi
+codesign --force --sign "$SIGN_ID" "$APP/Contents/Helpers/sandbox"
+codesign --force --sign "$SIGN_ID" "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then

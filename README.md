@@ -7,7 +7,7 @@
 **Disposable sandboxes and persistent virtual machines for macOS and Linux on Apple Silicon.**<br>
 A native macOS app, a `sandbox` command line tool, and an MCP server that lets AI coding agents spin up VMs for you.
 
-[![Download DMG](https://img.shields.io/badge/Download-Enclave.dmg-2563eb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tmepy/enclave/releases/download/v0.2.0/Enclave.dmg)
+[![Download DMG](https://img.shields.io/badge/Download-Enclave.dmg-2563eb?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/tmepy/enclave/releases/download/v0.2.1/Enclave.dmg)
 
 ![Status: alpha](https://img.shields.io/badge/status-alpha-orange)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
@@ -102,7 +102,7 @@ Real disk usage (not the inflated per-VM sizes), cache pruning, and leftover cle
 
 ## Install
 
-1. **[Download Enclave.dmg](https://github.com/tmepy/enclave/releases/download/v0.2.0/Enclave.dmg)** and drag Enclave to **Applications**.
+1. **[Download Enclave.dmg](https://github.com/tmepy/enclave/releases/download/v0.2.1/Enclave.dmg)** and drag Enclave to **Applications**.
 2. Enclave isn't notarized yet, so macOS blocks it the first time. Clear the quarantine flag once:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Enclave.app
@@ -178,16 +178,18 @@ Every arrow is an APFS copy-on-write clone. A clone only uses new disk space for
 <details>
 <summary><b>🌐 Networking</b></summary>
 
-| Mode | Internet | Home network (LAN) | Other VMs |
-|---|:---:|:---:|:---:|
-| **Internet only** (default) | ✅ | ❌ | ❌ |
-| **Offline** | ❌ | ❌ | ❌ |
-| **Full network** | ✅ | ✅ | ✅ |
+| Mode | Internet | Home network (LAN) | Other VMs | This Mac |
+|---|:---:|:---:|:---:|:---:|
+| **Internet only** (default) | ✅ | ❌ | ❌ | ❌ |
+| **Offline** | ❌ | ❌ | ❌ | ❌ |
+| **Full network** | ✅ | ✅ | ✅ | ✅ |
 
 Isolation is provided by Softnet, a small packet filter from the Tart team that needs a one-time administrator approval. Enclave asks for it with the standard macOS password dialog. `scripts/softnet-cleanup.sh` shows or undoes Softnet's system changes.
 
+In *Internet only* mode the VM's gateway, which is your Mac, is blocked too (`--net-softnet-block=@host`), so services on your Mac aren't reachable from the sandbox. The gateway serves no DNS, so Enclave points the guest at public resolvers (1.1.1.1 and 9.9.9.9) once it boots.
+
 > [!NOTE]
-> In *Internet only* mode the VM can still reach its gateway, which is your Mac. Services on your Mac that listen on all network interfaces are reachable from the sandbox. Use **Offline** for code you don't trust at all.
+> Versions before 0.2.1 left the gateway reachable in *Internet only* mode. Update, or use **Offline** for code you don't trust at all.
 
 </details>
 

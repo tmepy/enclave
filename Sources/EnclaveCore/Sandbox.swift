@@ -99,6 +99,42 @@ public enum Transfer {
         if !r.ok { throw EnclaveError("Could not mount shared folders in the Linux guest: \(r.combinedError)") }
     }
 
+    /// Public resolvers for Internet-only guests: the softnet gateway (this
+    /// Mac) is blocked and serves no DNS anyway. The original settings are
+    /// kept so `restoreDNS` can undo this before a base image is saved.
+    static let publicDNS = ["1.1.1.1", "9.9.9.9"]
+    static let linuxDNSScript = """
+    f=/etc/resolv.conf; b=/etc/resolv.conf.enclave-orig
+    if [ ! -e "$b" ] && [ ! -L "$b" ]; then mv "$f" "$b" 2>/dev/null || true; else rm -f "$f"; fi
+    printf '# Written by Enclave (Internet-only network)\\n' > "$f"
+    for s in \(publicDNS.joined(separator: " ")); do echo "nameserver $s" >> "$f"; done
+    """
+    static let linuxRestoreDNSScript = """
+    b=/etc/resolv.conf.enclave-orig
+    if [ -e "$b" ] || [ -L "$b" ]; then rm -f /etc/resolv.conf && mv "$b" /etc/resolv.conf; fi
+    """
+    static func macDNSScript(_ servers: String) -> String { """
+    networksetup -listallnetworkservices | tail -n +2 | sed 's/^\\*//' | while IFS= read -r s; do
+      networksetup -setdnsservers "$s" \(servers) || exit 1
+    done
+    """ }
+
+    /// Run a root script in the guest: directly if the agent is root, else via sudo -n.
+    static func execRoot(_ vm: String, tart: Tart, _ script: String) throws -> ShellResult {
+        let r = try tart.exec(vm, ["/bin/sh", "-c", "[ \"$(id -u)\" = 0 ] || exit 77; " + script])
+        return r.status == 77 ? try tart.exec(vm, ["sudo", "-n", "/bin/sh", "-c", script]) : r
+    }
+
+    public static func usePublicDNS(_ vm: String, tart: Tart, guestIsMac: Bool) throws {
+        let r = try execRoot(vm, tart: tart, guestIsMac ? macDNSScript(publicDNS.joined(separator: " ")) : linuxDNSScript)
+        if !r.ok { throw EnclaveError("Could not set public DNS in \(vm) (internet works by IP only): \(r.combinedError)") }
+    }
+
+    public static func restoreDNS(_ vm: String, tart: Tart, guestIsMac: Bool) throws {
+        let r = try execRoot(vm, tart: tart, guestIsMac ? macDNSScript("Empty") : linuxRestoreDNSScript)
+        if !r.ok { throw EnclaveError("Could not restore DNS settings in \(vm): \(r.combinedError)") }
+    }
+
     public static func send(_ item: SendItem, to vm: String, tart: Tart, guestIsMac: Bool = true, exclude: [String] = []) throws {
         let src = URL(fileURLWithPath: item.source.expandingTilde).standardizedFileURL
         guard FileManager.default.fileExists(atPath: src.path) else { throw EnclaveError("No such file: \(src.path)") }
@@ -267,15 +303,18 @@ public final class SandboxRunner: @unchecked Sendable {
             throw error
         }
         let needsMount = guest == .linux && (!request.readOnlyFolders.isEmpty || staging != nil)
-        if !request.send.isEmpty || needsMount {
+        let needsDNS = request.network == .softnet
+        if !request.send.isEmpty || needsMount || needsDNS {
             bootWork.enter()
-            DispatchQueue.global().async { [self] in afterBoot(mount: needsMount, items: request.send); bootWork.leave() }
+            DispatchQueue.global().async { [self] in afterBoot(mount: needsMount, dns: needsDNS, items: request.send); bootWork.leave() }
         }
     }
 
-    /// Runs once the guest agent answers: mount shares (Linux), copy files in.
-    private func afterBoot(mount: Bool, items: [SendItem]) {
-        onEvent(.status(items.isEmpty ? "Waiting for guest agent to mount folders…" : "Waiting for guest agent to copy files…"))
+    /// Runs once the guest agent answers: public DNS (Internet-only), mount
+    /// shares (Linux), copy files in.
+    private func afterBoot(mount: Bool, dns: Bool, items: [SendItem]) {
+        onEvent(.status(!items.isEmpty ? "Waiting for guest agent to copy files…"
+                        : mount ? "Waiting for guest agent to mount folders…" : "Waiting for guest agent to set up DNS…"))
         guard Transfer.waitForAgent(vmName, tart: tart, alive: { [weak self] in self?.isRunning ?? false }) else {
             if isRunning {
                 onEvent(.warning(guest == .linux
@@ -285,6 +324,10 @@ public final class SandboxRunner: @unchecked Sendable {
             return
         }
         onEvent(.status("Running"))
+        if dns {
+            do { try Transfer.usePublicDNS(vmName, tart: tart, guestIsMac: guest == .macOS) }
+            catch { onEvent(.warning("\(error)")) }
+        }
         if mount {
             do { try Transfer.mountLinuxShares(vmName, tart: tart); onEvent(.transferred("shared folders mounted at /mnt/shared")) }
             catch { onEvent(.warning("\(error)")) }
